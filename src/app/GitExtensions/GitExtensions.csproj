@@ -49,9 +49,15 @@
        output. The preserialized .resources format needs them resolvable at runtime on ANY
        runtime (issue #13519), so force-copy the package versions into the app output. -->
   <Target Name="CopyPreserializedResourceAssemblies" AfterTargets="ResolvePackageAssets" BeforeTargets="CopyFilesToOutputDirectory">
+    <PropertyGroup>
+      <!-- The package ships a per-TFM lib folder (net10.0, net11.0, ...). Map the project's
+           target framework (e.g. net11.0-windows) to the matching lib folder so this works on
+           any supported .NET version. -->
+      <_PreserializedResourceTfmFolder>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', 'net\d+\.\d+').Value)</_PreserializedResourceTfmFolder>
+    </PropertyGroup>
     <ItemGroup>
-      <_PreserializedResourceAssemblies Include="$(PkgSystem_Formats_Nrbf)\lib\net11.0\System.Formats.Nrbf.dll" />
-      <_PreserializedResourceAssemblies Include="$(PkgSystem_Resources_Extensions)\lib\net11.0\System.Resources.Extensions.dll" />
+      <_PreserializedResourceAssemblies Include="$(PkgSystem_Formats_Nrbf)\lib\$(_PreserializedResourceTfmFolder)\System.Formats.Nrbf.dll" />
+      <_PreserializedResourceAssemblies Include="$(PkgSystem_Resources_Extensions)\lib\$(_PreserializedResourceTfmFolder)\System.Resources.Extensions.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_PreserializedResourceAssemblies)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
