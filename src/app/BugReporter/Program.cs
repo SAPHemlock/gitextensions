@@ -31,7 +31,10 @@ internal static class Program
         SerializableException? exception = null;
 
         string[] args = Environment.GetCommandLineArgs();
-        foreach (string arg in args)
+
+        // Skip the first argument (the path to the BugReporter executable), which is
+        // never a base64-encoded error payload (refer to https://github.com/gitextensions/gitextensions/issues/13505).
+        foreach (string arg in args.Skip(1))
         {
             string xml;
             try
@@ -63,7 +66,26 @@ internal static class Program
 
     private static string Base64Decode(string base64EncodedData)
     {
-        byte[] base64EncodedBytes = Convert.FromBase64String(base64EncodedData);
+        // Trim any surrounding whitespace (e.g. a trailing newline) before decoding
+        // so that a valid payload is not rejected because of extra characters.
+        string normalized = base64EncodedData.Trim();
+
+        if (normalized.Length == 0)
+        {
+            throw new ArgumentException("The base64-encoded error payload is empty", nameof(base64EncodedData));
+        }
+
+        // Convert.FromBase64String throws a FormatException for invalid input (e.g. a
+        // file path); Main() catches it and reports a clear message instead of crashing
+        // (refer to https://github.com/gitextensions/gitextensions/issues/13505).
+        byte[] base64EncodedBytes = Convert.FromBase64String(normalized);
         return Encoding.UTF8.GetString(base64EncodedBytes);
+    }
+
+    internal static TestAccessor GetTestAccessor() => new();
+
+    internal readonly struct TestAccessor
+    {
+        public string Base64Decode(string base64EncodedData) => Program.Base64Decode(base64EncodedData);
     }
 }
