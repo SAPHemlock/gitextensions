@@ -78,6 +78,7 @@ public sealed class Executable : IExecutable
         private readonly CancellationToken _cancellationToken;
         private readonly Encoding? _errorEncoding;
         private readonly MemoryStream? _errorOutputStream;
+        private readonly MemoryStream? _outputBuffer;
         private readonly ProcessOperation _logOperation;
         private readonly Process _process;
         private readonly bool _redirectInput;
@@ -102,6 +103,14 @@ public sealed class Executable : IExecutable
                               CancellationToken cancellationToken)
         {
             DebugHelpers.Assert(redirectOutput == (outputEncoding is not null), "redirectOutput == (outputEncoding is not null)");
+
+            // A process started without a console window and without redirected streams inherits
+            // invalid standard input/output handles, which MSYS2-based git fails on (issue #13502:
+            // "grep: failed to set file descriptor text/binary mode: Bad file descriptor").
+            // Give the child valid handles by redirecting them to buffers.
+            bool noConsole = !createWindow && !useShellExecute;
+            bool effectiveRedirectInput = redirectInput || noConsole;
+            bool effectiveRedirectOutput = redirectOutput || noConsole;
             _redirectInput = redirectInput;
             _redirectOutput = redirectOutput;
             _throwOnErrorExit = throwOnErrorExit;
@@ -118,6 +127,11 @@ public sealed class Executable : IExecutable
                 _errorOutputStream = new MemoryStream();
             }
 
+            if (effectiveRedirectOutput && !redirectOutput)
+            {
+                _outputBuffer = new MemoryStream();
+            }
+
             _process = new Process
             {
                 EnableRaisingEvents = true,
@@ -127,8 +141,8 @@ public sealed class Executable : IExecutable
                     Verb = useShellExecute ? "open" : string.Empty,
                     ErrorDialog = false,
                     CreateNoWindow = !createWindow,
-                    RedirectStandardInput = redirectInput,
-                    RedirectStandardOutput = redirectOutput,
+                    RedirectStandardInput = effectiveRedirectInput,
+                    RedirectStandardOutput = effectiveRedirectOutput,
                     RedirectStandardError = _errorOutputStream is not null,
                     StandardOutputEncoding = outputEncoding,
                     StandardErrorEncoding = _errorEncoding,
@@ -159,6 +173,19 @@ public sealed class Executable : IExecutable
                 if (_errorOutputStream is not null)
                 {
                     _process.StandardError.BaseStream.CopyToAsync(_errorOutputStream, cancellationToken);
+                }
+
+                if (_outputBuffer is not null)
+                {
+                    // The caller does not read the output (it was not requested);
+                    // drain it to keep the pipe from filling and blocking the process.
+                    _ = _process.StandardOutput.BaseStream.CopyToAsync(_outputBuffer, cancellationToken);
+                }
+
+                if (effectiveRedirectInput && !redirectInput)
+                {
+                    // Close the writer side so the child receives an immediate EOF, equivalent to "< NUL".
+                    _process.StandardInput.Close();
                 }
 
                 try
@@ -350,6 +377,7 @@ public sealed class Executable : IExecutable
             _logOperation.NotifyDisposed();
 
             _errorOutputStream?.Dispose();
+            _outputBuffer?.Dispose();
         }
     }
 
