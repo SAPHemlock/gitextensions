@@ -34,6 +34,29 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Binary (preserialized) .resources are compiled with the System.Resources.Extensions
+         format (the .NET 8+ default). Loading them at runtime requires System.Resources.Extensions
+         (the reader) and System.Formats.Nrbf (the deserializer) to be resolvable; otherwise
+         ResourceManager.GetObject throws TypeInitializationException (issue #13519). These are
+         in-box in the WindowsDesktop runtime, but are referenced explicitly so the app output
+         always contains them and binary resources load on any runtime. -->
+    <PackageReference Include="System.Resources.Extensions" GeneratePathProperty="true" />
+    <PackageReference Include="System.Formats.Nrbf" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!-- These assemblies are part of the Microsoft.WindowsDesktop.App shared framework, so the
+       SDK resolves them from the framework reference pack and does NOT copy them to the app
+       output. The preserialized .resources format needs them resolvable at runtime on ANY
+       runtime (issue #13519), so force-copy the package versions into the app output. -->
+  <Target Name="CopyPreserializedResourceAssemblies" AfterTargets="ResolvePackageAssets" BeforeTargets="CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <_PreserializedResourceAssemblies Include="$(PkgSystem_Formats_Nrbf)\lib\net11.0\System.Formats.Nrbf.dll" />
+      <_PreserializedResourceAssemblies Include="$(PkgSystem_Resources_Extensions)\lib\net11.0\System.Resources.Extensions.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PreserializedResourceAssemblies)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
     <ProjectReference Include="..\GitCommands\GitCommands.csproj" />
     <ProjectReference Include="..\GitExtUtils\GitExtUtils.csproj" />
     <ProjectReference Include="..\GitUI\GitUI.csproj" />

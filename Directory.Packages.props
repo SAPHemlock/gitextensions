@@ -17,10 +17,16 @@
     <PackageVersion Include="SmartFormat" Version="3.6.0" />
     <PackageVersion Include="StrongOf" Version="1.2.4" />
     <PackageVersion Include="System.ComponentModel.Composition" Version="6.0.0" />    <!-- Required by GitExtensions.PluginManager -->
+    <!-- Required at runtime to load binary (preserialized) .resources compiled with the
+         System.Resources.Extensions format (the .NET 8+ default). System.Resources.Extensions
+         deserializes binary resources via System.Formats.Nrbf; both must be resolvable or
+         ResourceManager.GetObject throws TypeInitializationException (issue #13519). -->
+    <PackageVersion Include="System.Formats.Nrbf" Version="11.0.1" />
     <PackageVersion Include="System.IO.Abstractions" Version="22.0.12" />
     <PackageVersion Include="System.Reactive.Interfaces" Version="5.0.0" />
     <PackageVersion Include="System.Reactive.Linq" Version="5.0.0" />
     <PackageVersion Include="System.Reactive" Version="5.0.0" />
+    <PackageVersion Include="System.Resources.Extensions" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Code generators (build-time only)">
